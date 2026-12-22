@@ -1,0 +1,93 @@
+import re 
+
+from pathlib import Path 
+
+ 
+
+from docx import Document 
+
+ 
+
+from .validators import validate 
+
+ 
+
+TEMPLATES = {"Акт выполненных работ": "act.docx", "Договор": "contract.docx"} 
+
+PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}") 
+
+ 
+
+ 
+
+def fill(text, data): 
+
+    return PLACEHOLDER.sub(lambda m: data[m.group(1)], text) 
+
+ 
+
+ 
+
+class Generator: 
+
+    def __init__(self, templates_dir, output_dir, history): 
+
+        self.templates = Path(templates_dir) 
+
+        self.output = Path(output_dir) 
+
+        self.history = history 
+
+ 
+
+    def render(self, template, data): 
+
+        clean = validate(data) 
+
+        document = Document(self.templates / TEMPLATES[template]) 
+
+        for paragraph in document.paragraphs: 
+
+            if PLACEHOLDER.search(paragraph.text): 
+
+                paragraph.text = fill(paragraph.text, clean) 
+
+        return document, clean 
+
+ 
+
+    def preview(self, template, data): 
+
+        document, _ = self.render(template, data) 
+
+        return "\n".join(p.text for p in document.paragraphs) 
+
+ 
+
+    def generate(self, template, data): 
+
+        document, clean = self.render(template, data) 
+
+        self.output.mkdir(parents=True, exist_ok=True) 
+
+        stem = Path(TEMPLATES[template]).stem 
+
+        number = re.sub(r"[^\w-]", "_", clean["number"]) 
+
+        path = self.output / f"{stem}_{number}.docx" 
+
+        counter = 2 
+
+        while path.exists(): 
+
+            path = self.output / f"{stem}_{number}_{counter}.docx" 
+
+            counter += 1 
+
+        document.save(path) 
+
+        self.history.add(template, clean, path) 
+
+        return path 
+
+ 
