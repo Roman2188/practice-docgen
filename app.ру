@@ -1,0 +1,149 @@
+import tkinter as tk 
+
+from tkinter import messagebox, ttk 
+
+ 
+
+from docgen.generator import TEMPLATES, Generator 
+
+from docgen.history import History 
+
+from docgen.validators import FIELDS 
+
+ 
+
+ 
+
+class App(tk.Tk): 
+
+    def __init__(self): 
+
+        super().__init__() 
+
+        self.title("Генератор документов") 
+
+        self.history = History() 
+
+        self.generator = Generator("templates", "output", self.history) 
+
+        ttk.Label(self, text="Шаблон").grid(row=0, column=0, sticky="w", padx=8) 
+
+        self.template = ttk.Combobox(self, values=list(TEMPLATES), 
+
+                                     state="readonly", width=38) 
+
+        self.template.current(0) 
+
+        self.template.grid(row=0, column=1, padx=8, pady=4) 
+
+        self.entries = {} 
+
+        for row, (key, title) in enumerate(FIELDS.items(), start=1): 
+
+            ttk.Label(self, text=title).grid(row=row, column=0, sticky="w", padx=8) 
+
+            self.entries[key] = ttk.Entry(self, width=40) 
+
+            self.entries[key].grid(row=row, column=1, padx=8, pady=4) 
+
+        buttons = ttk.Frame(self) 
+
+        buttons.grid(row=8, column=0, columnspan=2, pady=8) 
+
+        for text, command in [("Предпросмотр", self.preview), 
+
+                              ("Создать", self.create), 
+
+                              ("История", self.show_history)]: 
+
+            ttk.Button(buttons, text=text, command=command).pack(side="left", padx=4) 
+
+ 
+
+    def data(self): 
+
+        return {key: entry.get() for key, entry in self.entries.items()} 
+
+ 
+
+    def run_safe(self, action): 
+
+        try: 
+
+            action() 
+
+        except (ValueError, OSError) as error: 
+
+            messagebox.showerror("Ошибка", str(error)) 
+
+ 
+
+    def preview(self): 
+
+        self.run_safe(lambda: messagebox.showinfo( 
+
+            "Предпросмотр", 
+
+            self.generator.preview(self.template.get(), self.data()))) 
+
+ 
+
+    def create(self): 
+
+        self.run_safe(lambda: messagebox.showinfo( 
+
+            "Готово", str(self.generator.generate(self.template.get(), self.data())))) 
+
+ 
+
+    def show_history(self): 
+
+        rows = self.history.all()[:15] 
+
+        text = "\n".join(f"{r[0]}  {r[1]} № {r[2]}  {r[3]}" for r in rows) 
+
+        messagebox.showinfo("История", text or "История пуста") 
+
+ 
+
+ 
+
+if __name__ == "__main__": 
+
+    App().mainloop() 
+
+ 
+
+Файл make_templates.py 
+
+from pathlib import Path 
+
+ 
+
+from docx import Document 
+
+ 
+
+Path("templates").mkdir(exist_ok=True) 
+
+for name, title, body in [ 
+
+        ("act", "АКТ ВЫПОЛНЕННЫХ РАБОТ № {{number}}", 
+
+         "Исполнитель выполнил, а Заказчик принял работы: {{work}}."), 
+
+        ("contract", "ДОГОВОР № {{number}}", 
+
+         "Исполнитель обязуется выполнить работы: {{work}}.")]: 
+
+    d = Document() 
+
+    for text in [title, "Дата: {{date}}", "Заказчик: {{customer}}, ИНН {{inn}}", 
+
+                 body, "Стоимость работ: {{sum}} руб.", 
+
+                 "Исполнитель ____________", "Заказчик ____________"]: 
+
+        d.add_paragraph(text) 
+
+    d.save(f"templates/{name}.docx") 
