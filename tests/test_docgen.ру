@@ -1,0 +1,117 @@
+import tempfile 
+
+import unittest 
+
+ 
+
+from docgen.generator import Generator 
+
+from docgen.history import History 
+
+from docgen.validators import parse_sum, valid_inn, validate 
+
+ 
+
+DATA = {"number": "15/1", "date": "10.12.2026", "customer": "ООО «Тест»", 
+
+        "inn": "7707083893", "work": "контроль сварных швов", "sum": "1500,5"} 
+
+ 
+
+ 
+
+class DocgenTests(unittest.TestCase): 
+
+    def setUp(self): 
+
+        folder = tempfile.TemporaryDirectory() 
+
+        self.addCleanup(folder.cleanup) 
+
+        self.history = History(":memory:") 
+
+        self.gen = Generator("templates", folder.name, self.history) 
+
+ 
+
+    def test_inn(self): 
+
+        self.assertTrue(valid_inn("7707083893")) 
+
+        self.assertTrue(valid_inn("500100732259")) 
+
+        for bad in ("7707083894", "123", "abcdefghij", ""): 
+
+            self.assertFalse(valid_inn(bad)) 
+
+ 
+
+    def test_sum(self): 
+
+        self.assertEqual(str(parse_sum("1 500,5")), "1500.50") 
+
+        for bad in ("0", "-1", "abc", "NaN", "Infinity"): 
+
+            with self.assertRaises(ValueError): 
+
+                parse_sum(bad) 
+
+ 
+
+    def test_required(self): 
+
+        for key in DATA: 
+
+            with self.assertRaises(ValueError): 
+
+                validate({**DATA, key: "  "}) 
+
+ 
+
+    def test_date(self): 
+
+        with self.assertRaises(ValueError): 
+
+            validate({**DATA, "date": "31.11.2026"}) 
+
+ 
+
+    def test_preview_filled(self): 
+
+        text = self.gen.preview("Договор", DATA) 
+
+        self.assertIn("1500.50", text) 
+
+        self.assertNotIn("{{", text) 
+
+ 
+
+    def test_generate_and_history(self): 
+
+        first = self.gen.generate("Акт выполненных работ", DATA) 
+
+        second = self.gen.generate("Акт выполненных работ", DATA) 
+
+        self.assertTrue(first.exists() and second.exists()) 
+
+        self.assertNotEqual(first, second) 
+
+        self.assertEqual(len(self.history.all()), 2) 
+
+ 
+
+    def test_invalid_not_saved(self): 
+
+        with self.assertRaises(ValueError): 
+
+            self.gen.generate("Договор", {**DATA, "inn": "1"}) 
+
+        self.assertEqual(self.history.all(), []) 
+
+ 
+
+ 
+
+if __name__ == "__main__": 
+
+    unittest.main() 
