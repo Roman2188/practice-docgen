@@ -1,0 +1,111 @@
+from datetime import datetime 
+
+from decimal import Decimal, InvalidOperation 
+
+ 
+
+ 
+
+def _check_digit(digits, weights): 
+
+    return sum(d * w for d, w in zip(digits, weights)) % 11 % 10 
+
+ 
+
+ 
+
+def valid_inn(value): 
+
+    """Проверка ИНН (10 или 12 цифр) по контрольным числам.""" 
+
+    if not (value.isascii() and value.isdigit()): 
+
+        return False 
+
+    d = [int(c) for c in value] 
+
+    w10 = [2, 4, 10, 3, 5, 9, 4, 6, 8] 
+
+    w11 = [7, 2, 4, 10, 3, 5, 9, 4, 6, 8] 
+
+    w12 = [3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8] 
+
+    if len(d) == 10: 
+
+        return _check_digit(d, w10) == d[9] 
+
+    if len(d) == 12: 
+
+        return _check_digit(d, w11) == d[10] and _check_digit(d, w12) == d[11] 
+
+    return False 
+
+ 
+
+ 
+
+def parse_date(value): 
+
+    return datetime.strptime(value, "%d.%m.%Y").date() 
+
+ 
+
+ 
+
+def parse_sum(value): 
+
+    try: 
+
+        number = Decimal(value.replace(" ", "").replace(",", ".")) 
+
+    except InvalidOperation: 
+
+        raise ValueError("Сумма должна быть числом") 
+
+    if not number.is_finite() or not 0 < number < 10 ** 12: 
+
+        raise ValueError("Сумма вне допустимого диапазона") 
+
+    return number.quantize(Decimal("0.01")) 
+
+ 
+
+ 
+
+FIELDS = {"number": "Номер", "date": "Дата", "customer": "Заказчик", 
+
+          "inn": "ИНН", "work": "Наименование работ", "sum": "Сумма, руб."} 
+
+ 
+
+ 
+
+def validate(data): 
+
+    """Возвращает очищенные данные или вызывает ValueError.""" 
+
+    clean = {key: data.get(key, "").strip() for key in FIELDS} 
+
+    for key, title in FIELDS.items(): 
+
+        if not clean[key]: 
+
+            raise ValueError(f"Не заполнено поле «{title}»") 
+
+    if not valid_inn(clean["inn"]): 
+
+        raise ValueError("Неверный ИНН") 
+
+    try: 
+
+        parse_date(clean["date"]) 
+
+    except ValueError: 
+
+        raise ValueError("Дата должна быть в формате ДД.ММ.ГГГГ") 
+
+    clean["sum"] = str(parse_sum(clean["sum"])) 
+
+    return clean 
+
+ 
